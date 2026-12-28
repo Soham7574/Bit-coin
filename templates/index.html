@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bitcoin Price Predictor</title>
+<meta name="description" content="Pick any date and three machine-learning models forecast the Bitcoin closing price, with an honest range around it.">
+<meta name="theme-color" content="#05060a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23f7931a'/%3E%3Cpath d='M12 9h6a3.5 3.5 0 0 1 0 7h-6zM12 16h7a3.5 3.5 0 0 1 0 7h-7zM14 6v3M18 6v3M14 23v3M18 23v3' fill='none' stroke='%23111' stroke-width='2.4'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -15,14 +18,18 @@
 <script src="https://cdn.jsdelivr.net/npm/lenis@1.3.11/dist/lenis.min.js"></script>
 <script type="importmap">
 { "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+  "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js",
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
 } }
 </script>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js">
+<link rel="modulepreload" href="{{ url_for('static', filename='js/scene.js') }}">
+<link rel="modulepreload" href="{{ url_for('static', filename='js/motion.js') }}">
 </head>
 <body>
 <!-- Loader -->
 <div id="loader">
+  <div class="loader-cols"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
   <svg viewBox="0 0 120 120" class="loader-ring">
     <circle cx="60" cy="60" r="52" class="track"/>
     <circle cx="60" cy="60" r="52" class="bar" id="loaderBar"/>
@@ -32,12 +39,14 @@
 </div>
 
 <canvas id="webgl"></canvas>
+<canvas id="sparks"></canvas>
 <div class="cursor" id="cursor"></div>
 <div class="cursor-dot" id="cursorDot"></div>
 
 <header class="nav">
   <a href="#hero" class="brand"><span class="brand-mark">₿</span> BTC·Predict</a>
-  <nav>
+  <button type="button" class="menu-btn" id="menuBtn" aria-label="Menu" aria-expanded="false" aria-controls="siteNav"><i></i><i></i></button>
+  <nav id="siteNav">
     <a href="#accuracy">Accuracy</a><a href="#predict">Predict</a><a href="#backtest">Backtest</a><a href="#models">Models</a><a href="#evaluation">Evaluation</a><a href="#pipeline">How it works</a>
   </nav>
   <div class="nav-progress"><span id="navProgress"></span></div>
@@ -48,7 +57,7 @@
   <section id="hero" class="hero">
     <div class="hero-inner">
       <p class="eyebrow mono reveal-up">ML PROJECT · SEM 5 · {{ first[:4] }}–{{ last[:4] }} DATA</p>
-      <h1 class="hero-title" id="heroTitle">Predict the<br><span class="accent">Bitcoin</span> price</h1>
+      <h1 class="hero-title" id="heroTitle"><span class="hl hl-1">Predict the</span> <span class="hl hl-2"><span class="accent">Bitcoin</span> price</span></h1>
       <p class="hero-sub reveal-up">A machine-learning model trained on 7.6 million minutes of BTC/USD history.
         Pick any date and it forecasts the closing price, with an honest range around it.</p>
       <div class="hero-cta reveal-up">
@@ -66,14 +75,26 @@
       <svg viewBox="0 0 20 60"><path id="scrollLine" d="M10 0 V60"/></svg></div>
   </section>
 
+  <!-- FLIGHT: the coin breaks up into the whole price history and the camera flies along it -->
+  <section id="flight" class="flight">
+    <div class="fl-hud">
+      <div class="fl-year mono" id="flYear">2012</div>
+      <div class="fl-price" id="flPrice">$5.00</div>
+      <p class="fl-note" id="flNote"></p>
+    </div>
+    <h2 class="fl-end" id="flEnd">5,290 days of prices. Can a model guess the next one?</h2>
+    <div class="fl-rail mono"><div class="fl-line"><i id="flFill"></i></div><div id="flRail" class="fl-years"></div></div>
+  </section>
+
   <!-- MARQUEE -->
-  <div class="marquee" aria-hidden="true"><div class="marquee-track mono" id="marquee"></div></div>
+  <div class="marquee" aria-hidden="true"><div class="marquee-track mono"></div><div class="marquee-track mono alt"></div></div>
 
   <!-- ACCURACY -->
   <section id="accuracy" class="section">
+    <div class="bigword" aria-hidden="true">98.34%</div>
     <div class="section-head">
       <p class="eyebrow mono">01 — Model accuracy</p>
-      <h2 class="split">How good is the model?</h2>
+      <h2 class="split" data-fx="flip">How good is the model?</h2>
       <p class="lead">Measured on data the models never saw during training: every day from 1 Jan 2025 to June 2026.
         Pick a model to see its scores.</p>
       <div class="model-switch"></div>
@@ -90,9 +111,10 @@
 
   <!-- PREDICT -->
   <section id="predict" class="section">
+    <div class="bigword" aria-hidden="true">+365 days</div>
     <div class="section-head">
       <p class="eyebrow mono">02 — Forecast</p>
-      <h2 class="split">Pick a date. Get a price.</h2>
+      <h2 class="split" data-fx="scatter">Pick a date. Get a price.</h2>
       <p class="lead">Past dates show the model's next-day prediction next to the real price. Future dates (up to
         365 days after {{ last }}) run <b>100 Monte Carlo simulations</b>: the model supplies each day's expected
         move and random shocks the size of recent volatility are added on top.</p>
@@ -138,14 +160,16 @@
 
   <!-- BACKTEST -->
   <section id="backtest" class="section">
+    <div class="bigword" aria-hidden="true">540 days</div>
     <div class="section-head">
       <p class="eyebrow mono">03 — Backtest</p>
-      <h2 class="split">Predicted vs. actual, day by day</h2>
-      <p class="lead">Each predicted point is made using only data up to the previous day. Scroll to draw it,
+      <h2 class="split" data-fx="swing">Predicted vs. actual, day by day</h2>
+      <p class="lead">Each predicted point is made using only data up to the previous day. Keep scrolling to run through all 540 days,
         or switch models to compare.</p>
       <div class="model-switch"></div>
     </div>
-    <div class="glass chart-card tall">
+    <div class="glass chart-card tall" id="btPin">
+      <div class="readout mono"><div><span>Day</span><b id="btDate"></b></div><div><span>Actual</span><b id="btAct"></b></div><div><span>Predicted</span><b id="btPred"></b></div><div><span>Missed by</span><b id="btMiss"></b></div></div>
       <div class="chart-legend mono">
         <span><i style="background:var(--muted)"></i>Actual</span><span id="btPredLegend"><i style="background:var(--accent)"></i>Predicted</span>
       </div>
@@ -153,16 +177,17 @@
       <div class="tooltip mono" id="bTip"></div>
     </div>
     <div class="err-grid">
-      <div class="glass err-card"><p class="mono k">Error distribution (% of price)</p><svg id="errHist" class="mini"></svg></div>
+      <div class="glass err-card"><p class="mono k">540 test days by error (% of price)</p><svg id="errHist" class="mini"></svg></div>
       <div class="glass err-card"><p class="mono k">Days within ±1% / ±2% / ±5%</p><div id="within"></div></div>
     </div>
   </section>
 
   <!-- MODELS -->
   <section id="models" class="section">
+    <div class="bigword" aria-hidden="true">3 models</div>
     <div class="section-head">
       <p class="eyebrow mono">04 — Model comparison</p>
-      <h2 class="split">Three models, one test set</h2>
+      <h2 class="split" data-fx="drop">Three models, one test set</h2>
       <p class="lead">Lower error is better. Random Forest is the default; click a row to make predictions with another model.</p>
     </div>
     <div class="glass table-card"><table id="modelTable"></table></div>
@@ -170,9 +195,10 @@
 
   <!-- EVALUATION DASHBOARD: the three selectable models (data from /api/meta) -->
   <section id="evaluation" class="section">
+    <div class="bigword" aria-hidden="true">5 folds</div>
     <div class="section-head">
       <p class="eyebrow mono">05 — Evaluation dashboard</p>
-      <h2 class="split">Three models, cross-validated</h2>
+      <h2 class="split" data-fx="zoom">Three models, cross-validated</h2>
       <p class="lead">Random Forest, Ridge Regression and Linear Regression, compared on 2025–2026 test data and with
         5-fold time-series cross-validation. "Up" means the model predicted a price rise for the next day.
         The selected model is highlighted.</p>
@@ -191,15 +217,15 @@
   <section id="pipeline" class="pipeline">
     <div class="pipe-head">
       <p class="eyebrow mono">06 — How it works</p>
-      <h2 class="split">From raw minutes to a forecast</h2>
+      <h2 class="split" data-fx="flip">From raw minutes to a forecast</h2>
     </div>
     <div class="pipe-track" id="pipeTrack">
-      <svg class="pipe-line" id="pipeSvg" preserveAspectRatio="none"><path id="pipePath"/></svg>
-      <div class="step glass"><span class="num mono">01</span><h3>Collect</h3><p>7,616,181 one-minute OHLCV candles, Jan 2012 → Jun 2026. No missing values, no duplicates.</p></div>
-      <div class="step glass"><span class="num mono">02</span><h3>Resample</h3><p>Grouped into 5,290 daily candles to cut the noise and keep the long-term trend.</p></div>
-      <div class="step glass"><span class="num mono">03</span><h3>Engineer</h3><p>12 features from past prices only: lagged log-returns, distance from 7/30/90-day averages, volatility, momentum.</p></div>
-      <div class="step glass"><span class="num mono">04</span><h3>Train</h3><p>Random Forest, Ridge and Linear Regression learn the next day's log-return. Trained on 2012–2024, tested on 2025–2026 with a strict time split.</p></div>
-      <div class="step glass"><span class="num mono">05</span><h3>Forecast</h3><p>One step for past dates; for future dates, 100 Monte Carlo paths give a median and a 50% / 90% range.</p></div>
+      <svg class="pipe-line" id="pipeSvg" preserveAspectRatio="none"><defs><radialGradient id="sparkGlow"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#ffc15e"/><stop offset=".4" stop-color="#f7931a" stop-opacity=".5"/><stop offset="1" stop-color="#f7931a" stop-opacity="0"/></radialGradient></defs><path id="pipePath"/><circle id="pipeSpark" r="16" fill="url(#sparkGlow)"/></svg>
+      <div class="step-slot"><div class="step glass"><span class="num mono">01</span><div class="art"></div><h3>Collect</h3><p>7,616,181 one-minute OHLCV candles, Jan 2012 → Jun 2026. No missing values, no duplicates.</p></div></div>
+      <div class="step-slot"><div class="step glass"><span class="num mono">02</span><div class="art"></div><h3>Resample</h3><p>Grouped into 5,290 daily candles to cut the noise and keep the long-term trend.</p></div></div>
+      <div class="step-slot"><div class="step glass"><span class="num mono">03</span><div class="art"></div><h3>Engineer</h3><p>12 features from past prices only: lagged log-returns, distance from 7/30/90-day averages, volatility, momentum.</p></div></div>
+      <div class="step-slot"><div class="step glass"><span class="num mono">04</span><div class="art"></div><h3>Train</h3><p>Random Forest, Ridge and Linear Regression learn the next day's log-return. Trained on 2012–2024, tested on 2025–2026 with a strict time split.</p></div></div>
+      <div class="step-slot"><div class="step glass"><span class="num mono">05</span><div class="art"></div><h3>Forecast</h3><p>One step for past dates; for future dates, 100 Monte Carlo paths give a median and a 50% / 90% range.</p></div></div>
     </div>
   </section>
 
